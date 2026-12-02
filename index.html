@@ -127,7 +127,6 @@ function render(){
     ${ptRow('Latitude',k=>v(k,p=>p.lat.toFixed(5)))}
     ${ptRow('Longitude',k=>v(k,p=>p.lon.toFixed(5)))}
     ${ptRow('Elevation (GPS)',k=>v(k,p=>p.alt>0?p.alt+' m':'not recorded'))}
-    ${s.bar?ptRow('To bass barrier',k=>v(k,p=>fmtD(hav(p,s.bar)))):''}
     </tbody></table>
     <table><tbody><tr><td>Reach length, A to B</td><td>${s.len?fmtD(s.len):'n/a'}</td></tr></tbody></table>
     ${ph.length?`<div class="gal" id="gal">${ph.map((p,j)=>`<button data-j="${j}" aria-label="Open photo ${j+1} of ${ph.length}"><img loading="lazy" src="${esc(p)}" alt="${esc(s.id)} photo ${j+1}"></button>`).join('')}</div>
