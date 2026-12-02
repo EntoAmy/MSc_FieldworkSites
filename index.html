@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cederberg Field Sites</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Field sheet over satellite: map fills the left, site sheet on the right, stacks on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf8f3,#15110d);--paper:light-dark(#ffffff,#1f1914);--ink:light-dark(#1d1712,#f1e9df);--mute:light-dark(#6d6157,#b3a596);
+--line:light-dark(#e6ddd1,#3a3029);--soft:light-dark(#efe1cf,#3b2b1c);--g1:#ef5a3c;--g2:#6f7ff0;--focus:light-dark(#3f4fa8,#8d9cf0)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr);height:100vh}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:28px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.btn{font:600 15px Barlow,sans-serif;min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+.btn[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#map{height:100%;background:#2b2b2b}
+aside{overflow-y:auto;border-left:1px solid var(--line);background:var(--paper);padding:20px}
+h2{font-size:30px;margin-top:8px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;color:#fff}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--mute);font-weight:500}
+thead th{font-family:"Barlow Condensed",sans-serif;font-size:17px}
+.gal{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px}
+.gal button{flex:0 0 100%;scroll-snap-align:start;border:0;padding:0;background:var(--soft);border-radius:12px;aspect-ratio:4/3;cursor:zoom-in;overflow:hidden}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{aspect-ratio:4/3;border-radius:12px;background:var(--soft);display:grid;place-items:center;text-align:center;padding:20px;color:var(--mute);font-size:15px}
+.galnav{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:14px;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.chip{font:600 14px Barlow,sans-serif;min-height:38px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip.on{border-color:var(--ink)}
+.sw{width:11px;height:11px;border-radius:50%;display:inline-block}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+/* soft glowing reach between A and B */
+.glow{filter:blur(3px)}
+.site-lbl{background:none;border:0;box-shadow:none;color:#fff;font:700 15px "Barlow Condensed",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;padding:0}
+.site-lbl::before{display:none}
+.bar-ico{width:30px!important;height:8px!important;margin:-4px 0 0 -15px!important;background:#fff;border:2px solid #fff;border-radius:4px;box-shadow:0 0 6px rgba(0,0,0,.6)}
+#lb{position:fixed;inset:0;background:rgba(10,8,6,.92);display:none;align-items:center;justify-content:center;z-index:2000;padding:16px}
+#lb.open{display:flex}#lb img{max-width:100%;max-height:84vh;border-radius:8px}
+#lb .x{position:absolute;top:12px;right:12px}#lb .p{position:absolute;left:12px;top:50%}#lb .n{position:absolute;right:12px;top:50%}
+#lb .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#eee;font-size:14px}
+@media(max-width:820px){body{display:block;height:auto}#map{height:62vh}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><h1>Cederberg field sites, November 2026</h1><div class="tabs" id="tabs" role="tablist"></div></header>
+<div id="map" aria-label="Satellite map of sampling sites"></div>
+<aside id="side"><div id="sheet" aria-live="polite"></div><div class="chips" id="chips"></div>
+<p class="note">Each highlighted reach runs from the A point to the B point of a site, drawn as a straight line between the two GPS waypoints. Elevations are handheld GPS readings. Imagery: Esri World Imagery.</p></aside>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer"><button class="btn x" id="lbx">Close</button><button class="btn p" id="lbp" aria-label="Previous photo">‹</button><img id="lbi" alt=""><button class="btn n" id="lbn" aria-label="Next photo">›</button><div class="cap" id="lbc"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const POINTS=[{"n":"Ratel Bass Barrier","r":"Ratels","lat":-32.872644,"lon":19.084481,"alt":250},{"n":"RATEL_01A","r":"Ratels","lat":-32.866841,"lon":19.08687,"alt":337},{"n":"RATEL_01B","r":"Ratels","lat":-32.866835,"lon":19.087297,"alt":338},{"n":"RATEL_02A","r":"Ratels","lat":-32.867873,"lon":19.086824,"alt":338},{"n":"RATEL_02B","r":"Ratels","lat":-32.868163,"lon":19.086454,"alt":339},{"n":"RATEL_03A","r":"Ratels","lat":-32.868888,"lon":19.086108,"alt":338},{"n":"RATEL_03B","r":"Ratels","lat":-32.869223,"lon":19.086332,"alt":340},{"n":"RATEL_04A","r":"Ratels","lat":-32.870159,"lon":19.085924,"alt":341},{"n":"RATEL_04B","r":"Ratels","lat":-32.870563,"lon":19.085792,"alt":341},{"n":"RATEL_05A","r":"Ratels","lat":-32.871581,"lon":19.085221,"alt":343},{"n":"RATEL_05B","r":"Ratels","lat":-32.87203,"lon":19.085041,"alt":341},{"n":"RATEL_06A","r":"Ratels","lat":-32.873013,"lon":19.084112,"alt":343},{"n":"RATEL_06B","r":"Ratels","lat":-32.873272,"lon":19.083948,"alt":344},{"n":"RATEL_07A","r":"Ratels","lat":-32.87421,"lon":19.083219,"alt":348},{"n":"RATEL_07B","r":"Ratels","lat":-32.874595,"lon":19.082979,"alt":349},{"n":"RATEL_08A","r":"Ratels","lat":-32.875452,"lon":19.082459,"alt":352},{"n":"RATEL_08B","r":"Ratels","lat":-32.875809,"lon":19.082143,"alt":353},{"n":"RATEL_9A","r":"Ratels","lat":-32.877237,"lon":19.080867,"alt":419},{"n":"RATEL_9B","r":"Ratels","lat":-32.877534,"lon":19.080637,"alt":0},{"n":"RATEL_10A","r":"Ratels","lat":-32.878424,"lon":19.079555,"alt":370},{"n":"RATEL_10B","r":"Ratels","lat":-32.878812,"lon":19.079465,"alt":372},{"n":"Eselbank Bass Barrier","r":"Eselbank","lat":-32.335124,"lon":19.244928,"alt":618},{"n":"ESEL_01A","r":"Eselbank","lat":-32.333194,"lon":19.25142,"alt":761},{"n":"ESEL_01B","r":"Eselbank","lat":-32.333344,"lon":19.251147,"alt":758},{"n":"ESEL_02A","r":"Eselbank","lat":-32.333674,"lon":19.250418,"alt":757},{"n":"ESEL_02B","r":"Eselbank","lat":-32.333806,"lon":19.250077,"alt":759},{"n":"ESEL_03A","r":"Eselbank","lat":-32.334084,"lon":19.249173,"alt":765},{"n":"ESEL_03B","r":"Eselbank","lat":-32.334069,"lon":19.248698,"alt":768},{"n":"ESEL_04A","r":"Eselbank","lat":-32.333926,"lon":19.247566,"alt":772},{"n":"ESEL_04B","r":"Eselbank","lat":-32.334048,"lon":19.247064,"alt":772},{"n":"ESEL_05A","r":"Eselbank","lat":-32.33437,"lon":19.245937,"alt":772},{"n":"ESEL_05B","r":"Eselbank","lat":-32.33473,"lon":19.245618,"alt":773},{"n":"ESEL_06A","r":"Eselbank","lat":-32.335438,"lon":19.243305,"alt":741},{"n":"ESEL_06B","r":"Eselbank","lat":-32.335652,"lon":19.242884,"alt":746},{"n":"ESEL_07A","r":"Eselbank","lat":-32.336403,"lon":19.241345,"alt":750},{"n":"ESEL_07B","r":"Eselbank","lat":-32.336594,"lon":19.240968,"alt":753},{"n":"ESEL_08A","r":"Eselbank","lat":-32.336871,"lon":19.239525,"alt":768},{"n":"ESEL_08B","r":"Eselbank","lat":-32.336861,"lon":19.239087,"alt":770},{"n":"ESEL_09A","r":"Eselbank","lat":-32.337261,"lon":19.237804,"alt":777},{"n":"ESEL_09B","r":"Eselbank","lat":-32.337514,"lon":19.237348,"alt":776},{"n":"ESEL_10A","r":"Eselbank","lat":-32.338946,"lon":19.236629,"alt":781},{"n":"ESEL_10B","r":"Eselbank","lat":-32.339364,"lon":19.23668,"alt":783},{"n":"Dwars Bass Barrier","r":"Dwars","lat":-32.912385,"lon":19.12057,"alt":303}];
+// my photos, keyed by site (e.g. ESEL_01), paths relative to this file
+const PHOTOS={};
+const RIVERS=[{k:'ratels',r:'Ratels',t:'Ratelsrivier'},{k:'eselbank',r:'Eselbank',t:'Eselbank'},{k:'all',r:null,t:'All sites'}];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hav=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t,x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const fmtD=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m)+' m';
+const $=id=>document.getElementById(id);
+// group A and B points into sites
+const BARS=POINTS.filter(p=>/barrier/i.test(p.n));
+const SITES=[];
+POINTS.forEach(p=>{const m=p.n.match(/^(.*?)_(\d+)([AB])$/i);if(!m)return;
+  const id=m[1].toUpperCase()+'_'+String(+m[2]).padStart(2,'0');let s=SITES.find(x=>x.id===id);
+  if(!s){s={id,r:p.r,num:+m[2],g:+m[2]>=6?2:1};SITES.push(s)}s[m[3].toUpperCase()]=p});
+SITES.sort((a,b)=>a.r.localeCompare(b.r)||a.num-b.num);
+SITES.forEach(s=>{const pts=[s.A,s.B].filter(Boolean);s.mid={lat:pts.reduce((a,p)=>a+p.lat,0)/pts.length,lon:pts.reduce((a,p)=>a+p.lon,0)/pts.length};
+  s.len=s.A&&s.B?hav(s.A,s.B):0;s.bar=BARS.find(b=>b.r===s.r)});
+const col=s=>s.g===1?'var(--g1)':'var(--g2)',hex=s=>s.g===1?'#ef5a3c':'#6f7ff0';
+// map
+const map=L.map('map',{zoomControl:true,maxZoom:20});
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics'}).addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+const layers={};
+SITES.forEach(s=>{
+  const ll=[s.A,s.B].filter(Boolean).map(p=>[p.lat,p.lon]),c=hex(s),grp=L.featureGroup();
+  if(ll.length===2){
+    L.polyline(ll,{color:c,weight:22,opacity:.5,lineCap:'round',className:'glow',interactive:true}).addTo(grp);
+    L.polyline(ll,{color:c,weight:4,opacity:.5,lineCap:'round'}).addTo(grp);
+  }
+  ['A','B'].forEach(k=>{if(s[k])L.circleMarker([s[k].lat,s[k].lon],{radius:6,color:'#fff',weight:2,fillColor:c,fillOpacity:1}).addTo(grp)});
+  grp.bindTooltip(String(s.num).padStart(2,'0'),{permanent:true,direction:'right',offset:[10,0],className:'site-lbl'});
+  grp.on('click',()=>pick(s.id));
+  grp.on('mouseover',()=>grp.eachLayer(l=>l.setStyle&&l.options.weight>10&&l.setStyle({opacity:.8})));
+  grp.on('mouseout',()=>restyle());
+  grp.addTo(map);layers[s.id]=grp;
+});
+BARS.forEach(b=>L.marker([b.lat,b.lon],{icon:L.divIcon({className:'bar-ico'}),title:b.n}).bindTooltip(b.n,{direction:'top',offset:[0,-6]}).addTo(map));
+let river='ratels',sel=null,gi=0;
+function restyle(){SITES.forEach(s=>layers[s.id].eachLayer(l=>{if(!l.setStyle)return;const on=s.id===sel;
+  if(l instanceof L.CircleMarker)l.setStyle({radius:on?8:6,weight:on?3:2});
+  else if(l.options.weight>10)l.setStyle({opacity:on?.85:.5,weight:on?30:22});
+  else l.setStyle({opacity:on?.9:.5})}))}
+const cur=()=>RIVERS.find(R=>R.k===river);
+const list=()=>SITES.filter(s=>!cur().r||s.r===cur().r);
+const photos=id=>PHOTOS[id]||[];
+$('tabs').innerHTML=RIVERS.map(R=>`<button class="btn" role="tab" data-k="${R.k}">${R.t}</button>`).join('');
+function fit(){const pts=[...list().flatMap(s=>[s.A,s.B].filter(Boolean)),...BARS.filter(b=>!cur().r||b.r===cur().r)].map(p=>[p.lat,p.lon]);map.fitBounds(pts,{padding:[40,40],maxZoom:18})}
+function setRiver(k){river=RIVERS.some(R=>R.k===k)?k:'ratels';sel=null;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===river));
+  if(location.hash.slice(1)!==river)history.replaceState(null,'','#'+river);
+  fit();restyle();render()}
+function ptRow(label,f){return `<tr><td>${label}</td><td>${f('A')}</td><td>${f('B')}</td></tr>`}
+function render(){
+  const R=cur(),s=SITES.find(x=>x.id===sel);
+  if(!s){const ss=list(),np=ss.reduce((a,x)=>a+photos(x.id).length,0);
+    $('sheet').innerHTML=`<h2>${R.t}</h2><table><tbody><tr><td>Sites</td><td>${ss.length}</td></tr><tr><td>Photos</td><td>${np}</td></tr></tbody></table><p style="color:var(--mute)">Tap a highlighted reach on the map, or a site below, to see its details and photos.</p>`;
+  }else{
+    const ph=photos(s.id),ord=list(),i=ord.indexOf(s),v=(k,fn)=>s[k]?fn(s[k]):'n/a';
+    $('sheet').innerHTML=`<span class="tag" style="background:${col(s)}">${s.r==='Ratels'?'Ratelsrivier':'Eselbank'} · sites ${s.g===1?'01 to 05':'06 to 10'}</span>
+    <h2>${esc(s.id)}</h2>
+    <table><thead><tr><th></th><th>Point A</th><th>Point B</th></tr></thead><tbody>
+    ${ptRow('Waypoint',k=>esc(v(k,p=>p.n)))}
+    ${ptRow('Latitude',k=>v(k,p=>p.lat.toFixed(5)))}
+    ${ptRow('Longitude',k=>v(k,p=>p.lon.toFixed(5)))}
+    ${ptRow('Elevation (GPS)',k=>v(k,p=>p.alt>0?p.alt+' m':'not recorded'))}
+    ${s.bar?ptRow('To bass barrier',k=>v(k,p=>fmtD(hav(p,s.bar)))):''}
+    </tbody></table>
+    <table><tbody><tr><td>Reach length, A to B</td><td>${s.len?fmtD(s.len):'n/a'}</td></tr></tbody></table>
+    ${ph.length?`<div class="gal" id="gal">${ph.map((p,j)=>`<button data-j="${j}" aria-label="Open photo ${j+1} of ${ph.length}"><img loading="lazy" src="${esc(p)}" alt="${esc(s.id)} photo ${j+1}"></button>`).join('')}</div>
+    <div class="galnav"><button class="btn" id="gp" aria-label="Previous photo">‹</button><span id="gc">1 of ${ph.length}</span><button class="btn" id="gn" aria-label="Next photo">›</button></div>`
+    :`<div class="empty">No photos added for this site yet.</div>`}
+    <div class="row"><button class="btn" id="pv" ${i<=0?'disabled':''}>Previous site</button><button class="btn" id="nx" ${i>=ord.length-1?'disabled':''}>Next site</button><button class="btn" id="cp">Copy A and B coordinates</button></div>`;
+    gi=0;const gal=$('gal');
+    if(gal){const go=d=>{gi=Math.max(0,Math.min(ph.length-1,gi+d));gal.children[gi].scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'})};
+      $('gp').onclick=()=>go(-1);$('gn').onclick=()=>go(1);
+      gal.onscroll=()=>{gi=Math.round(gal.scrollLeft/gal.clientWidth);$('gc').textContent=(gi+1)+' of '+ph.length};
+      gal.onclick=e=>{const b=e.target.closest('button');if(b)openLb(ph,+b.dataset.j,s.id)}}
+    $('pv').onclick=()=>pick(ord[i-1].id,true);$('nx').onclick=()=>pick(ord[i+1].id,true);
+    $('cp').onclick=async e=>{const t=['A','B'].filter(k=>s[k]).map(k=>s[k].n+': '+s[k].lat.toFixed(6)+', '+s[k].lon.toFixed(6)).join('\n');
+      try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(_){e.target.textContent='Copy failed'}};
+  }
+  $('chips').innerHTML=list().map(x=>`<button class="chip${x.id===sel?' on':''}" data-id="${x.id}"><i class="sw" style="background:${col(x)}"></i>${cur().r?String(x.num).padStart(2,'0'):esc(x.id)}${photos(x.id).length?` <span style="color:var(--mute);font-weight:500">${photos(x.id).length}</span>`:''}</button>`).join('');
+}
+function pick(id,pan){sel=id;restyle();render();const s=SITES.find(x=>x.id===id);
+  if(cur().r&&s.r!==cur().r){river=s.r==='Ratels'?'ratels':'eselbank';document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===river));history.replaceState(null,'','#'+river);render()}
+  if(pan)map.panTo([s.mid.lat,s.mid.lon]);
+  if(innerWidth<=820)$('side').scrollIntoView({behavior:'smooth',block:'start'})}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)setRiver(b.dataset.k)};
+$('chips').onclick=e=>{const b=e.target.closest('[data-id]');if(b)pick(b.dataset.id,true)};
+let lb=[],lj=0,lt='';
+function showLb(){$('lbi').src=lb[lj];$('lbi').alt=lt+' photo '+(lj+1);$('lbc').textContent=lt+'  ·  '+(lj+1)+' of '+lb.length}
+function openLb(ph,j,t){lb=ph;lj=j;lt=t;showLb();$('lb').classList.add('open');$('lbx').focus()}
+const closeLb=()=>$('lb').classList.remove('open');
+$('lbx').onclick=closeLb;$('lbp').onclick=()=>{lj=(lj-1+lb.length)%lb.length;showLb()};$('lbn').onclick=()=>{lj=(lj+1)%lb.length;showLb()};
+$('lb').onclick=e=>{if(e.target.id==='lb')closeLb()};
+addEventListener('keydown',e=>{if(!$('lb').classList.contains('open'))return;if(e.key==='Escape')closeLb();if(e.key==='ArrowLeft')$('lbp').click();if(e.key==='ArrowRight')$('lbn').click()});
+addEventListener('hashchange',()=>setRiver(location.hash.slice(1)));
+setRiver(location.hash.slice(1)||'ratels');
+const ro=new ResizeObserver(()=>{map.invalidateSize();if(!sel)fit()});ro.observe($('map'));
+}
+</script>
+</body>
+</html>
